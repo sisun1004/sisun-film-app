@@ -794,6 +794,7 @@ function parseQuick(txt,u){
       if(ms.length!==1&&toks.length!==ints.length&&ints.length<2)nums=toks.map(Number);
       // 표의 줄번호: 정수가 4개 이상이고 맨 앞이 작은 수면 줄번호로 보고 뺌
       if(ms.length!==1&&nums.length>=4&&nums[0]<100&&nums[1]>=nums[0])nums=nums.slice(1);
+      else if(ms.length!==1&&nums.length===3&&toks.length>ints.length&&nums[0]<100&&nums[1]>=100&&nums[2]>=100)nums=nums.slice(1);
       if(nums.length>=2)items=[[nums[0],nums[1],nums.length>2?nums[2]:1]];
     }
     items=items.filter(([w,h])=>w>=5&&h>=5);
@@ -955,17 +956,30 @@ async function askCode(){const v=prompt('시선인테리어필름에서 받은 �
     S.ocrCode=code;S.ocrLeft=j.ok?j.left:null;save();renderOcrCode();toast(j.ok?`코드 확인! ${j.name?j.name+'님 · ':''}오늘 ${j.left}장 쓸 수 있어요`:(j.msg||'코드를 저장했어요'))}
   catch(e){S.ocrCode=code;save();renderOcrCode();toast('인터넷이 안 돼서 확인은 못 했지만 코드를 저장했어요')}}
 async function blobB64(blob){const buf=new Uint8Array(await blob.arrayBuffer());let bin='';for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));return btoa(bin)}
-/* 서버가 준 글자 위치로 줄을 다시 묶기: 사진이 비스듬해도 같은 줄끼리 */
+/* 서버가 준 글자 위치로 줄을 다시 묶기: 사진이 비스듬하거나 원근(위아래 기울기 다름)이 있어도 같은 줄끼리 */
 function rowsFromWords(ws){
   if(!Array.isArray(ws)||ws.length<2)return '';
   const W=ws.map(a=>{const [t,x1,y1,x2,y2,x3,y3,x4,y4]=a;const h=Math.max(1,((y4-y1)+(y3-y2))/2),w=Math.max(1,((x2-x1)+(x3-x4))/2);
     return{t,xc:(x1+x2+x3+x4)/4,yc:(y1+y2+y3+y4)/4,h,w,sl:w>h*1.2?((y2-y1)+(y3-y4))/2/w:null}});
-  const sls=W.map(o=>o.sl).filter(v=>v!=null&&Math.abs(v)<.5).sort((a,b)=>a-b);
-  const sl=sls.length?sls[Math.floor(sls.length/2)]:0;
-  const hs=W.map(o=>o.h).sort((a,b)=>a-b),mh=hs[Math.floor(hs.length/2)];
+  const med=a=>{const b=a.slice().sort((x,y)=>x-y);return b.length?b[Math.floor(b.length/2)]:0};
+  const sl=med(W.map(o=>o.sl).filter(v=>v!=null&&Math.abs(v)<.5)),mh=med(W.map(o=>o.h));
+  // 1차: 전체 기울기로 묶기
   W.forEach(o=>o.yp=o.yc-sl*o.xc);W.sort((a,b)=>a.yp-b.yp);
-  const rows=[];
-  W.forEach(o=>{const r=rows[rows.length-1];if(r&&Math.abs(o.yp-r.m)<mh*.55){r.ws.push(o);r.m=r.ws.reduce((s,q)=>s+q.yp,0)/r.ws.length}else rows.push({m:o.yp,ws:[o]})});
+  let rows=[];
+  W.forEach(o=>{const r=rows[rows.length-1];if(r&&Math.abs(o.yp-r.m)<mh*.5){r.ws.push(o);r.m=r.ws.reduce((s,q)=>s+q.yp,0)/r.ws.length}else rows.push({m:o.yp,ws:[o]})});
+  // 2차: 줄마다 자기 기울기로 직선을 맞추고, 글자를 가장 가까운 줄에 다시 붙이기 (2번 반복)
+  const fit=r=>{const n=r.ws.length,xs=r.ws.map(o=>o.xc),ys=r.ws.map(o=>o.yc),mx=xs.reduce((a,b)=>a+b,0)/n,my=ys.reduce((a,b)=>a+b,0)/n;
+    let sxx=0,sxy=0;for(let i=0;i<n;i++){sxx+=(xs[i]-mx)**2;sxy+=(xs[i]-mx)*(ys[i]-my)}
+    let b=n>=2&&sxx>(mh*3)**2?sxy/sxx:sl;if(Math.abs(b-sl)>.15)b=sl;r.a=my-b*mx;r.b=b};
+  for(let it=0;it<2;it++){
+    rows.forEach(fit);
+    const nr=rows.map(r=>({a:r.a,b:r.b,ws:[]}));
+    W.forEach(o=>{let bi=-1,bd=1e9;nr.forEach((r,i)=>{const d=Math.abs(o.yc-(r.a+r.b*o.xc));if(d<bd){bd=d;bi=i}});
+      if(bi>=0&&bd<mh*.6)nr[bi].ws.push(o);else nr.push({a:o.yc-sl*o.xc,b:sl,ws:[o]})});
+    rows=nr.filter(r=>r.ws.length);
+  }
+  rows.forEach(fit);
+  const xm=med(W.map(o=>o.xc));rows.sort((p,q)=>(p.a+p.b*xm)-(q.a+q.b*xm));
   return rows.map(r=>r.ws.sort((a,b)=>a.xc-b.xc).map(o=>o.t).join(' ')).join('\n');
 }
 async function serverOcr(b64){
