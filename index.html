@@ -1176,8 +1176,7 @@ $('pdfBtn').addEventListener('click',async()=>{
     const pages=buildPages();
     if(NATIVE&&window.Capacitor.Plugins&&window.Capacitor.Plugins.SisunPrint){
       const imgs=pages.map(cv=>`<img src="${cv.toDataURL('image/jpeg',.9)}">`).join('');
-      await window.Capacitor.Plugins.SisunPrint.print({name:'재단표 '+(cur.site||''),html:`<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:0}html,body{margin:0;padding:0}img{display:block;width:210mm;height:296mm;page-break-after:always}img:last-child{page-break-after:auto}</style></head><body>${imgs}<script>if("serviceWorker" in navigator&&location.protocol==="https:"&&!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
-</body></html>`});
+      await window.Capacitor.Plugins.SisunPrint.print({name:'재단표 '+(cur.site||''),html:`<!DOCTYPE html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:0}html,body{margin:0;padding:0}img{display:block;width:210mm;height:296mm;page-break-after:always}img:last-child{page-break-after:auto}</style></head><body>${imgs}</body></html>`});
       st.textContent=`${pages.length}쪽 · 프린트 창에서 A4를 고르세요.`;return;
     }
     if(STANDALONE){
@@ -1242,5 +1241,6 @@ addEventListener('pagehide',()=>save(true));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save(true)});
 }
 </script>
+<script>if("serviceWorker" in navigator&&location.protocol==="https:"&&!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()))addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))</script>
 </body>
 </html>
