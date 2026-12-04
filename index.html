@@ -994,6 +994,11 @@ async function onPhoto(e){const f=e.target.files&&e.target.files[0];e.target.val
   const st=$('ocrStatus');st.className='status';st.textContent='사진을 여는 중…';
   try{imgBlob=await shrink(f);$('thumb').src=URL.createObjectURL(imgBlob);$('thumb').hidden=false}
   catch(err){
+    // 화면에서 못 여는 사진(HEIC·아주 큰 카메라 사진 등)은 폰에서 JPG로 바꿔서 씀
+    const P=NATIVE&&window.Capacitor.Plugins&&window.Capacitor.Plugins.SisunPrint;
+    if(P&&typeof P.toJpeg==='function'){try{st.textContent='사진을 바꾸는 중…';const r=await P.toJpeg({base64:await blobB64(f)});
+      const bin=atob(r.base64),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+      imgBlob=new Blob([u8],{type:'image/jpeg'});$('thumb').src=URL.createObjectURL(imgBlob);$('thumb').hidden=false;ocrReady();readPhoto();return}catch(e2){}}
     if(nativeOcr()||S.ocrCode){imgBlob=f;$('thumb').hidden=true}
     else{imgBlob=null;$('thumb').hidden=true;st.className='status err';st.textContent=/hei[cf]/i.test(f.type+f.name)?'이 사진은 HEIC(고효율) 형식이라 못 열어요. 사진을 화면 캡처해서 그 캡처를 골라 주세요.':'사진을 못 열었어요. 다른 사진을 고르거나 화면 캡처한 사진으로 해 주세요.';return}
   }
@@ -1004,9 +1009,11 @@ async function readPhoto(){
   let texts=[],src='',note='',items=null;
   try{
     const b64=(S.ocrCode||nativeOcr())?await blobB64(imgBlob):'';
-    if(S.ocrCode){st.textContent='✍️ 손글씨 정밀 인식으로 읽는 중… (5~10초)';
+    const okType=/jpe?g|png|webp|gif|bmp/i.test(imgBlob.type||'');
+    if(S.ocrCode&&!okType)note='이 사진 형식은 정밀 인식이 못 읽어요. 화면 캡처한 사진으로 다시 해 주세요.';
+    if(S.ocrCode&&okType){st.textContent='✍️ 손글씨 정밀 인식으로 읽는 중… (5~10초)';
       const j=await serverOcr(b64);
-      if(j.ok){texts=[rowsFromWords(j.words),j.rows,j.text];src='google'}else note=(j.msg||'정밀 인식을 못 썼어요')+' → 기본 인식으로 읽었어요.'}
+      if(j.ok){texts=[rowsFromWords(j.words),j.rows,j.text];src='google'}else note=(/google|서버 오류/.test(j.msg||'')?'정밀 인식 서버가 이 사진을 못 읽었어요':(j.msg||'정밀 인식을 못 썼어요'))+' → 폰 기본 인식으로 읽었어요.'}
     if(!texts.some(Boolean)&&nativeOcr()){st.textContent='사진 속 글자를 읽는 중…';
       const r=await window.Capacitor.Plugins.SisunPrint.recognize({base64:b64});texts=[r&&r.text2,r&&r.text];src='phone'}
     if(!texts.some(Boolean)&&!src&&sampler&&imgOk){st.textContent='사진을 읽고 있어요… 10~20초 걸려요.';
@@ -1033,7 +1040,7 @@ function openReview(raw,src,note){
   const mx=Math.max(0,...rows.map(r=>Math.max(r.w,r.h)));
   $('rvUnit').value=rows.length&&mx<=300?'10':$('qUnit').value;
   RV={rows,src,raw};$('rvRaw').value=raw;
-  if(imgBlob){$('rvImg').src=$('thumb').src&&!$('thumb').hidden?$('thumb').src:URL.createObjectURL(imgBlob);$('rvImg').hidden=false}else $('rvImg').hidden=true;
+  if(imgBlob&&!$('thumb').hidden&&$('thumb').src){$('rvImg').src=$('thumb').src;$('rvImg').hidden=false}else $('rvImg').hidden=true;
   $('rvImg').classList.remove('big');
   const sl=src==='google'?'<span class="rvsrc">✍️ 정밀 인식</span>':src==='claude'?'<span class="rvsrc">AI 인식</span>':'<span class="rvsrc ph">폰 기본 인식</span>';
   $('rvInfo').innerHTML=sl+(rows.length?`치수 <b>${rows.length}줄</b>을 읽었어요. 사진과 비교해서 틀린 칸만 눌러 고치세요. <span class="tiny">진한 초록 이름 = 부위가 적힌 줄, 회색 = 위 부위를 이어받은 줄 (부위 이름을 고치면 아래 회색 줄도 같이 바뀌어요)</span>`:'치수 모양(가로x세로)을 못 찾았어요. 아래 <b>＋ 줄 추가</b>로 넣거나 다시 찍어 주세요.')+(mx&&mx<=300?' <b>숫자가 작아서 cm로 봤어요.</b>':'')+(note?'<br>'+esc(note):'')+(src==='phone'?`<br><button class="pri wide" id="rvCode" style="margin-top:8px">✍️ ${S.ocrCode?'정밀 인식으로 다시 읽기':'사용 코드 넣고 정밀 인식으로 다시 읽기'}</button><span class="tiny">폰 기본 인식은 손글씨를 잘 못 읽어요.</span>`:'');
