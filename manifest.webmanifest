@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "시선 필름재단 - 인테리어 필름 재단 계산기",
+  "short_name": "시선 필름재단",
+  "description": "인테리어 필름 1220 폭 기준 소요 미터, 재단 순서, A4 재단표, 손글씨 치수 사진 인식",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f3b2e",
+  "theme_color": "#0f3b2e",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

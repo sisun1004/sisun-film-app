@@ -1,6 +1,0 @@
-{
-  "appId": "com.sisun.filmcut",
-  "appName": "시선인테리어필름 재단",
-  "webDir": "www",
-  "android": { "allowMixedContent": false }
-}
