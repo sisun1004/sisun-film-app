@@ -319,6 +319,15 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
   <input id="search" type="search" placeholder="현장·메모·필름넘버 찾기" aria-label="현장 찾기" style="margin-bottom:12px">
   <div id="list"></div>
   <div class="card">
+    <h3>앱 공유하기</h3>
+    <p class="tiny" style="margin:0 0 8px">카톡·문자로 링크를 보내면, 받은 사람이 누르기만 하면 설치 화면이 열려요. (안드로이드·아이폰 자동 구분)</p>
+    <button class="pri wide" id="shareApp" data-os="">📤 앱 링크 보내기 (자동 구분)</button>
+    <div class="two" style="margin-top:8px"><button data-os="iphone" class="shareOs">🍎 아이폰용 보내기</button><button data-os="android" class="shareOs">🤖 안드로이드용 보내기</button></div>
+    <button class="sm wide" id="copyApp" style="margin-top:8px">🔗 링크만 복사</button>
+    <div class="tiny" style="margin-top:8px;word-break:break-all"><a id="appLinkTxt" target="_blank" rel="noopener" style="color:var(--hi)"></a></div>
+    <div class="status" id="shareStatus"></div>
+  </div>
+  <div class="card">
     <h3>백업</h3>
     <p class="tiny" style="margin:0 0 8px">휴대폰을 바꾸거나 브라우저 기록을 지우면 사라질 수 있어요. 가끔 백업 파일로 저장해 두세요.</p>
     <div class="row"><button id="bkSave">백업 파일 저장</button><label class="filebtn alt">백업 불러오기<input type="file" id="bkLoad" accept=".json,application/json"></label></div>
@@ -811,6 +820,27 @@ $('qBtn').addEventListener('click',()=>{
   toast(l.length+'개 넣었어요',()=>{undoAdd(ids);$('quick').value=keep;$('qStatus').textContent='넣은 것을 취소했어요.'});
 });
 
+
+/* ---------- 앱 공유 ---------- */
+const SHARE_BASE='https://sisun1004.github.io/sisun-film-app/';
+const SHARE_URL=SHARE_BASE+'download.html';
+const shareUrl=os=>os==='iphone'?SHARE_BASE+'iphone/':os==='android'?SHARE_BASE+'android/':SHARE_URL;
+const shareTxt=os=>{const u=shareUrl(os),who=os==='iphone'?'아이폰용 ':os==='android'?'안드로이드용 ':'';
+  return `✂️ [시선 필름재단] ${who}앱\n노트에 적은 치수를 사진 찍으면 자동으로 읽고, 필름 m수·재단 순서·재단표까지 알려 줘요. (무료)\n\n👇 눌러서 설치\n${u}\n\n시선인테리어필름 · 010-9985-9426`};
+$('appLinkTxt').href=SHARE_URL;$('appLinkTxt').textContent=SHARE_URL;
+async function copyTxt(t){try{await navigator.clipboard.writeText(t);return true}catch(e){try{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}catch(_){return false}}}
+async function shareApp(os){
+  const st=$('shareStatus');st.textContent='';const txt=shareTxt(os),url=shareUrl(os);
+  try{
+    const P=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.SisunPrint;
+    if(NATIVE&&P&&P.shareText){await P.shareText({text:txt,title:'앱 링크 보낼 곳 선택'});st.textContent='카톡이나 문자를 골라 보내세요.';return}
+    if(navigator.share){await navigator.share({title:'시선 필름재단',text:txt.replace(url,'').trim(),url});st.textContent='보냈어요.';return}
+  }catch(e){if(e&&e.name==='AbortError'){st.textContent='취소했어요.';return}}
+  st.textContent=(await copyTxt(txt))?'링크를 복사했어요. 카톡 대화창에 길게 눌러 붙여넣기 하세요.':'복사가 막혔어요. 아래 주소를 길게 눌러 복사하세요.';
+}
+$('shareApp').addEventListener('click',()=>shareApp(''));
+document.querySelectorAll('.shareOs').forEach(b=>b.addEventListener('click',()=>shareApp(b.dataset.os)));
+$('copyApp').addEventListener('click',async()=>{$('shareStatus').textContent=(await copyTxt(SHARE_URL))?'링크를 복사했어요. 카톡에 붙여넣기 하세요.':'복사가 막혔어요. 아래 주소를 길게 눌러 복사하세요.'});
 /* ---------- 이벤트: 설정 / 탭 ---------- */
 function renderSettings(){$('segMg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===+S.mg));$('extra').checked=S.extra}
 $('segMg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.mg=+b.dataset.v;renderSettings();update()});

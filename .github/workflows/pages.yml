@@ -19,7 +19,7 @@ jobs:
       - name: 웹앱 파일 준비
         run: |
           mkdir -p _site
-          cp -r index.html download.html sisun-film.apk manifest.webmanifest sw.js icons _site/
+          cp -r index.html download.html android iphone sisun-film.apk manifest.webmanifest sw.js icons _site/
           sed -i "s/__VER__/${{ github.run_number }}/" _site/sw.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
