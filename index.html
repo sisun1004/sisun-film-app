@@ -162,6 +162,8 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
 .rvrow input.n{padding:6px 4px;font-variant-numeric:tabular-nums}
 .rvrow input.n{text-align:right;font-weight:700}
 .rvrow .x{min-height:44px;padding:0;color:var(--warn);font-size:20px;border:0;background:transparent}
+.rvrow input.inh{color:var(--sub);font-weight:400}
+.rvrow input.g0{font-weight:800;color:var(--mat)}
 .rvrow.warn input{border-color:#e0a43a;background:light-dark(#fff8e6,#2a2210)}
 .rvlab{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr) 50px 36px;gap:5px;font-size:13px;color:var(--sub);font-weight:700;padding:0 2px}
 .rvsrc{display:inline-block;font-size:13px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--mat);color:#fff;margin-right:4px}
@@ -223,7 +225,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:16px 0}
       <div class="photo"><img id="thumb" alt="고른 사진" hidden></div>
       <button class="pri wide" id="ocrBtn" style="margin-top:10px" disabled>사진에서 치수 다시 읽기</button>
       <div class="status" id="ocrStatus">사진을 찍거나 고르면 바로 읽어서 확인 화면을 보여 드려요.</div>
-      <p class="tiny" style="margin:6px 0 0">잘 읽히는 요령: 메모지가 화면에 <b>꽉 차게</b>, 밝은 곳에서 그림자 없이 찍으세요.</p>
+      <p class="tiny" style="margin:6px 0 0">잘 읽히는 요령: 노트 한 쪽이 화면에 <b>꽉 차게</b>, 밝은 곳에서 그림자 없이 찍으세요.<br>적는 법: <b>부위</b>를 쓰고 그 아래로 <b>가로 x 세로 x 수량</b>. 다른 부위를 쓰기 전까지는 같은 부위로 읽어요.</p>
     </div>
     <details class="q" id="quickBox">
       <summary>글로 한꺼번에 넣기</summary>
@@ -766,24 +768,38 @@ function addItems(list){
 }
 function undoAdd(ids){cur.pieces=cur.pieces.filter(p=>!ids.includes(p.id));touch();renderPieces();update()}
 /* 규칙(무조건): 줄마다 첫 숫자 = 가로, 두 번째 숫자 = 세로, 세 번째 숫자 = 수량(없으면 1).
-   숫자 앞이나 위 줄의 글자 = 부위·품명 (이름 없는 줄은 위 이름을 이어받음). "가로/세로" 같은 제목 글씨는 이름이 아님 */
-const HEADW=/^(가로|세로|폭|높이|길이|수량|치수|규격|mm|cm|w|h|ea|개|장|짝)$/i;
-const nameOf=s=>s.replace(/[^가-힣A-Za-z\s()·\-]/g,' ').replace(/^[\s\-()]+/,'').split(/\s+/).filter(w=>w&&!HEADW.test(w)).join(' ').trim();
+   글자 = 부위·품명. 이름이 없는 줄은 위에 마지막으로 나온 이름을 이어받음 (다른 이름이 나올 때까지).
+   표 사진: 맨 앞 줄번호(1,2,3…)와 소수(면적 0.76 등)는 치수가 아니라서 뺌. "가로/세로/수량" 같은 제목 글씨는 이름이 아님 */
+const HEADW=/^(가로|세로|폭|높이|길이|수량|치수|규격|mm|cm|w|h|ea|개|장|짝|시공부위|시공|부위|품명|품목|번호|no|면적|헤베|헤베수|m수|수|평|합계|소계|계|비고)$/i;
+const nameOf=s=>s.replace(/[^가-힣A-Za-z\s·\-]/g,' ').split(/\s+/).filter(w=>w&&!HEADW.test(w)&&!/^[A-Za-z]{1,2}$/.test(w)&&!/^[\-·]+$/.test(w)).join(' ').trim();
 function parseQuick(txt,u){
   const out=[];let last='';
   String(txt||'').split(/\n+/).forEach(raw=>{
-    const line=raw.replace(/(\d),(\d{3})/g,'$1$2').replace(/[,，]/g,' ');
-    const fi=line.search(/\d/);
-    if(fi<0){const n=nameOf(line);if(n)last=n;return}
-    let name=nameOf(line.slice(0,fi));
-    if(name)last=name;else name=last;
-    const rest=line.slice(fi);
+    if(/^\s*[A-Z]{1,2}\d{1,4}\s*$/.test(raw))return;
+    let line=raw.replace(/(\d),(\d{3})/g,'$1$2').replace(/[,，]/g,' ');
+    // 치수가 아닌 숫자 빼기: 전화번호, 날짜, 동·호·층, 돈, 필름 폭(1220폭), 길이 단위(m·롤)
+    line=line.replace(/\d{2,4}\s*-\s*\d{3,4}\s*-\s*\d{4}/g,' ')
+      .replace(/\d+\s*(?:동|호|층|번지|년|월|일|시|분|원|만원|천원|평|폭|롤|미터|M\b|m\b|프로|%)/g,' ')
+      .replace(/\b\d{1,2}\s*[\/.]\s*\d{1,2}\s*\([월화수목금토일]\)/g,' ');
+    if(!/\d/.test(line)){const n=nameOf(line);if(n)last=n;return}
+    let name=nameOf(line.replace(/\d+(?:\.\d+)?/g,' ').replace(/\([^)]*\)/g,' '));
     // 한 줄에 "가로x세로(x수량)"가 여러 개 있으면 각각 따로
-    const ms=[...rest.matchAll(/(\d+(?:\.\d+)?)\s*[x×*Xхㅅ]\s*(\d+(?:\.\d+)?)(?:\s*[x×*Xхㅅ]\s*(\d+))?/g)];
-    if(ms.length>1){ms.forEach(m=>out.push({name:name||'부재',w:+m[1]*u,h:+m[2]*u,qty:m[3]?+m[3]:1}));return}
-    const nums=(rest.match(/\d+(?:\.\d+)?/g)||[]).map(Number);
-    if(nums.length<2)return;
-    out.push({name:name||'부재',w:nums[0]*u,h:nums[1]*u,qty:nums.length>2?Math.max(1,Math.round(nums[2])):1});
+    const ms=[...line.matchAll(/(\d+(?:\.\d+)?)\s*[x×*Xхㅅⅹㄨ✕✖]\s*(\d+(?:\.\d+)?)(?:\s*[x×*Xхㅅⅹㄨ✕✖]\s*(\d+))?/g)];
+    let items=[];
+    if(ms.length>1)items=ms.map(m=>[+m[1],+m[2],m[3]?+m[3]:1]);
+    else{
+      let toks=line.match(/\d+(?:\.\d+)?/g)||[];
+      const ints=toks.filter(t=>!t.includes('.')).map(Number);
+      let nums=ms.length===1?toks.map(Number):ints;
+      if(ms.length!==1&&toks.length!==ints.length&&ints.length<2)nums=toks.map(Number);
+      // 표의 줄번호: 정수가 4개 이상이고 맨 앞이 작은 수면 줄번호로 보고 뺌
+      if(ms.length!==1&&nums.length>=4&&nums[0]<100&&nums[1]>=nums[0])nums=nums.slice(1);
+      if(nums.length>=2)items=[[nums[0],nums[1],nums.length>2?nums[2]:1]];
+    }
+    items=items.filter(([w,h])=>w>=5&&h>=5);
+    if(!items.length){if(name)last=name;return}
+    const inh=!name;if(name)last=name;else name=last;
+    items.forEach(([w,h,q],k)=>out.push({name:name||'부재',w:w*u,h:h*u,qty:Math.max(1,Math.round(q)),inh:inh||k>0}));
   });
   return out;
 }
@@ -939,6 +955,19 @@ async function askCode(){const v=prompt('시선인테리어필름에서 받은 �
     S.ocrCode=code;S.ocrLeft=j.ok?j.left:null;save();renderOcrCode();toast(j.ok?`코드 확인! ${j.name?j.name+'님 · ':''}오늘 ${j.left}장 쓸 수 있어요`:(j.msg||'코드를 저장했어요'))}
   catch(e){S.ocrCode=code;save();renderOcrCode();toast('인터넷이 안 돼서 확인은 못 했지만 코드를 저장했어요')}}
 async function blobB64(blob){const buf=new Uint8Array(await blob.arrayBuffer());let bin='';for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));return btoa(bin)}
+/* 서버가 준 글자 위치로 줄을 다시 묶기: 사진이 비스듬해도 같은 줄끼리 */
+function rowsFromWords(ws){
+  if(!Array.isArray(ws)||ws.length<2)return '';
+  const W=ws.map(a=>{const [t,x1,y1,x2,y2,x3,y3,x4,y4]=a;const h=Math.max(1,((y4-y1)+(y3-y2))/2),w=Math.max(1,((x2-x1)+(x3-x4))/2);
+    return{t,xc:(x1+x2+x3+x4)/4,yc:(y1+y2+y3+y4)/4,h,w,sl:w>h*1.2?((y2-y1)+(y3-y4))/2/w:null}});
+  const sls=W.map(o=>o.sl).filter(v=>v!=null&&Math.abs(v)<.5).sort((a,b)=>a-b);
+  const sl=sls.length?sls[Math.floor(sls.length/2)]:0;
+  const hs=W.map(o=>o.h).sort((a,b)=>a-b),mh=hs[Math.floor(hs.length/2)];
+  W.forEach(o=>o.yp=o.yc-sl*o.xc);W.sort((a,b)=>a.yp-b.yp);
+  const rows=[];
+  W.forEach(o=>{const r=rows[rows.length-1];if(r&&Math.abs(o.yp-r.m)<mh*.55){r.ws.push(o);r.m=r.ws.reduce((s,q)=>s+q.yp,0)/r.ws.length}else rows.push({m:o.yp,ws:[o]})});
+  return rows.map(r=>r.ws.sort((a,b)=>a.xc-b.xc).map(o=>o.t).join(' ')).join('\n');
+}
 async function serverOcr(b64){
   const ac=new AbortController(),t=setTimeout(()=>ac.abort(),25000);
   try{const r=await fetch(OCR_URL+'/ocr',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:S.ocrCode||'',device:devId(),image:b64}),signal:ac.signal});
@@ -963,7 +992,7 @@ async function readPhoto(){
     const b64=(S.ocrCode||nativeOcr())?await blobB64(imgBlob):'';
     if(S.ocrCode){st.textContent='✍️ 손글씨 정밀 인식으로 읽는 중… (5~10초)';
       const j=await serverOcr(b64);
-      if(j.ok){texts=[j.rows,j.text];src='google'}else note=(j.msg||'정밀 인식을 못 썼어요')+' → 기본 인식으로 읽었어요.'}
+      if(j.ok){texts=[rowsFromWords(j.words),j.rows,j.text];src='google'}else note=(j.msg||'정밀 인식을 못 썼어요')+' → 기본 인식으로 읽었어요.'}
     if(!texts.some(Boolean)&&nativeOcr()){st.textContent='사진 속 글자를 읽는 중…';
       const r=await window.Capacitor.Plugins.SisunPrint.recognize({base64:b64});texts=[r&&r.text2,r&&r.text];src='phone'}
     if(!texts.some(Boolean)&&!src&&sampler&&imgOk){st.textContent='사진을 읽고 있어요… 10~20초 걸려요.';
@@ -975,7 +1004,9 @@ async function readPhoto(){
     if(!src&&!texts.some(Boolean)){st.className='status err';st.textContent=note||'사진으로 읽으려면 위의 "코드 넣기"로 사용 코드를 넣어 주세요. 지금은 아래 "글로 한꺼번에 넣기"를 써 주세요.';return}
     let raw='';
     if(items){raw=items.map(i=>`${i.name} ${i.w}x${i.h}${i.qty>1?' x'+i.qty:''}`).join('\n')}
-    else{const cand=texts.map(t=>fixOcr(String(t||'').trim())).filter(Boolean);raw=cand.map(t=>[t,parseQuick(t,1).length]).sort((x,y)=>y[1]-x[1])[0]?.[0]||''}
+    else{const cand=texts.map(t=>fixOcr(String(t||'').trim())).filter(Boolean),cnt=cand.map(t=>parseQuick(t,1).length),best=Math.max(0,...cnt);
+      // 앞쪽 후보(글자 위치로 다시 묶은 줄)를 우선. 다른 후보보다 많이 모자랄 때만 바꿈
+      const i=cnt.findIndex(c=>c>=best*.85);raw=cand[i<0?0:i]||''}
     openReview(raw,src,note);
     st.textContent='확인 화면에서 치수를 확인해 주세요.';
   }catch(err){st.className='status err';st.textContent='읽기에 실패했어요. 다시 찍거나 글로 넣어 주세요.'}
@@ -991,18 +1022,22 @@ function openReview(raw,src,note){
   if(imgBlob){$('rvImg').src=$('thumb').src&&!$('thumb').hidden?$('thumb').src:URL.createObjectURL(imgBlob);$('rvImg').hidden=false}else $('rvImg').hidden=true;
   $('rvImg').classList.remove('big');
   const sl=src==='google'?'<span class="rvsrc">✍️ 정밀 인식</span>':src==='claude'?'<span class="rvsrc">AI 인식</span>':'<span class="rvsrc ph">폰 기본 인식</span>';
-  $('rvInfo').innerHTML=sl+(rows.length?`치수 <b>${rows.length}줄</b>을 읽었어요. 사진과 비교해서 틀린 칸만 눌러 고치세요.`:'치수 모양(가로x세로)을 못 찾았어요. 아래 <b>＋ 줄 추가</b>로 넣거나 다시 찍어 주세요.')+(mx&&mx<=300?' <b>숫자가 작아서 cm로 봤어요.</b>':'')+(note?'<br>'+esc(note):'')+(src==='phone'?`<br><button class="pri wide" id="rvCode" style="margin-top:8px">✍️ ${S.ocrCode?'정밀 인식으로 다시 읽기':'사용 코드 넣고 정밀 인식으로 다시 읽기'}</button><span class="tiny">폰 기본 인식은 손글씨를 잘 못 읽어요.</span>`:'');
+  $('rvInfo').innerHTML=sl+(rows.length?`치수 <b>${rows.length}줄</b>을 읽었어요. 사진과 비교해서 틀린 칸만 눌러 고치세요. <span class="tiny">진한 초록 이름 = 부위가 적힌 줄, 회색 = 위 부위를 이어받은 줄 (부위 이름을 고치면 아래 회색 줄도 같이 바뀌어요)</span>`:'치수 모양(가로x세로)을 못 찾았어요. 아래 <b>＋ 줄 추가</b>로 넣거나 다시 찍어 주세요.')+(mx&&mx<=300?' <b>숫자가 작아서 cm로 봤어요.</b>':'')+(note?'<br>'+esc(note):'')+(src==='phone'?`<br><button class="pri wide" id="rvCode" style="margin-top:8px">✍️ ${S.ocrCode?'정밀 인식으로 다시 읽기':'사용 코드 넣고 정밀 인식으로 다시 읽기'}</button><span class="tiny">폰 기본 인식은 손글씨를 잘 못 읽어요.</span>`:'');
   const rc=$('rvCode');if(rc)rc.onclick=async()=>{if(!S.ocrCode)await askCode();if(S.ocrCode){$('rvSheet').hidden=true;readPhoto()}};
   renderRv();$('rvSheet').hidden=false;$('rvSheet').scrollTop=0;
 }
 function rvWarn(r,u){const w=+r.w*u,h=+r.h*u;return !(w>=30&&h>=30&&w<=6000&&h<=6000)||!(+r.qty>=1&&+r.qty<=50)}
 function renderRv(){const u=+$('rvUnit').value;
-  $('rvRows').innerHTML=RV.rows.map((r,i)=>`<div class="rvrow ${rvWarn(r,u)?'warn':''}" data-i="${i}"><input data-k="name" value="${esc(r.name)}" aria-label="이름"><input class="n" data-k="w" inputmode="decimal" value="${esc(r.w)}" aria-label="가로"><input class="n" data-k="h" inputmode="decimal" value="${esc(r.h)}" aria-label="세로"><input class="n" data-k="qty" inputmode="numeric" value="${esc(r.qty)}" aria-label="수량"><button class="x" data-del="${i}" aria-label="이 줄 지우기">✕</button></div>`).join('')||'<p class="tiny" style="text-align:center;padding:10px 0">줄이 없어요</p>';
+  $('rvRows').innerHTML=RV.rows.map((r,i)=>`<div class="rvrow ${rvWarn(r,u)?'warn':''}" data-i="${i}"><input data-k="name" class="${r.inh?'inh':'g0'}" value="${esc(r.name)}" aria-label="이름"><input class="n" data-k="w" inputmode="decimal" value="${esc(r.w)}" aria-label="가로"><input class="n" data-k="h" inputmode="decimal" value="${esc(r.h)}" aria-label="세로"><input class="n" data-k="qty" inputmode="numeric" value="${esc(r.qty)}" aria-label="수량"><button class="x" data-del="${i}" aria-label="이 줄 지우기">✕</button></div>`).join('')||'<p class="tiny" style="text-align:center;padding:10px 0">줄이 없어요</p>';
   const n=RV.rows.filter(r=>+r.w>0&&+r.h>0).length;$('rvOk').textContent=n?`✔ ${n}개 목록에 넣기`:'✔ 목록에 넣기';$('rvOk').disabled=!n}
-$('rvRows').addEventListener('input',e=>{const row=e.target.closest('.rvrow');if(!row)return;const r=RV.rows[+row.dataset.i],k=e.target.dataset.k;r[k]=k==='name'?e.target.value:e.target.value.replace(/[^\d.]/g,'');
+$('rvRows').addEventListener('input',e=>{const row=e.target.closest('.rvrow');if(!row)return;const i=+row.dataset.i,r=RV.rows[i],k=e.target.dataset.k;
+  if(k==='name'){r.name=e.target.value;r.inh=false;e.target.className='g0';
+    // 이 부위 아래로 이어받은 줄들도 같이 바꿈 (다른 부위가 나올 때까지)
+    const ins=$('rvRows').querySelectorAll('.rvrow');for(let j=i+1;j<RV.rows.length&&RV.rows[j].inh;j++){RV.rows[j].name=r.name;const el=ins[j]&&ins[j].querySelector('[data-k=name]');if(el)el.value=r.name}}
+  else r[k]=e.target.value.replace(/[^\d.]/g,'');
   row.classList.toggle('warn',rvWarn(r,+$('rvUnit').value));const n=RV.rows.filter(r=>+r.w>0&&+r.h>0).length;$('rvOk').textContent=n?`✔ ${n}개 목록에 넣기`:'✔ 목록에 넣기';$('rvOk').disabled=!n});
 $('rvRows').addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(!d)return;RV.rows.splice(+d.dataset.del,1);renderRv()});
-$('rvAdd').onclick=()=>{const last=RV.rows[RV.rows.length-1];RV.rows.push({name:last?last.name:'',w:'',h:'',qty:1});renderRv();const ins=$('rvRows').querySelectorAll('.rvrow');const l=ins[ins.length-1];l&&l.querySelector('[data-k=w]').focus()};
+$('rvAdd').onclick=()=>{const last=RV.rows[RV.rows.length-1];RV.rows.push({name:last?last.name:'',w:'',h:'',qty:1,inh:!!last});renderRv();const ins=$('rvRows').querySelectorAll('.rvrow');const l=ins[ins.length-1];l&&l.querySelector('[data-k=w]').focus()};
 $('rvUnit').onchange=renderRv;
 $('rvReparse').onclick=()=>{RV.rows=parseQuick($('rvRaw').value,1);renderRv();toast(RV.rows.length+'줄로 다시 정리했어요')};
 $('rvImg').onclick=()=>$('rvImg').classList.toggle('big');
